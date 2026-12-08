@@ -1,0 +1,23 @@
+{
+  "description": "CHMU AUX hot-record promotion from CXL node 1 to DRAM node 0",
+  "sample": "5ms",
+  "aggr": "1s",
+  "updr": "1s",
+  "monitoring_nr_regions_range": [1024, 2048],
+  "probe_weight": 1,
+  "event": {
+    "access_type": 3,
+    "epoch_scale": 4,
+    "epoch_multiplier": 1,
+    "downsampling": 1,
+    "hot_record": 1,
+    "threshold": 8,
+    "unit_shift": 12
+  },
+  "damos_action": "migrate_hot",
+  "destination_node": 0,
+  "damos_access_rate": ["0%", "100%"],
+  "damos_age": ["0", "max"],
+  "damos_quota_space": "256M",
+  "damos_quota_interval": "1s"
+}
