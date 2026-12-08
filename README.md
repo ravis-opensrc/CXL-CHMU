@@ -12,15 +12,16 @@ physical CXL hardware nor nested KVM. Allow at least 4 GiB of available
 RAM and 12 GiB of free disk for a first build. Leave TCP loopback port
 4443 free. Use a Linux filesystem that preserves Unix modes and links.
 
-Install Git, a native C/C++ toolchain, GNU Make, Python 3 with venv,
+Install Git, a native C/C++ toolchain, GNU Make, Python 3.9+ with venv,
 flex, bison, bc, pkg-config, Perl, Ninja, curl, skopeo, umoci, tar,
 gzip, GNU coreutils, util-linux and development headers for libelf,
-OpenSSL, GLib and pixman. Debian and Ubuntu package names include:
+OpenSSL, GLib 2.66 or newer, pixman, libattr and zlib. Debian and Ubuntu
+package names include:
 
 ```text
 git build-essential python3 python3-venv flex bison bc pkg-config perl
 ninja-build curl skopeo umoci tar gzip coreutils util-linux
-libelf-dev libssl-dev libglib2.0-dev libpixman-1-dev
+libelf-dev libssl-dev libglib2.0-dev libpixman-1-dev libattr1-dev zlib1g-dev
 ```
 
 The launcher reports missing dependencies. The first build needs network
@@ -64,7 +65,8 @@ free of whitespace for upstream build tools.
   two controls above.
 
 The terminal streams the serial console. Each timestamped directory
-under `logs/` holds `serial.log` and `qemu.log`. A clean emulator exit
+under `logs/` holds the build log and, for a launch, `serial.log` and
+`qemu.log`. A clean emulator exit
 without the expected guest result and completion markers fails the run.
 TCG timing and record counts vary by host.
 

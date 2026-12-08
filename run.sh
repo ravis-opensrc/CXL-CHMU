@@ -75,8 +75,8 @@ case $workload in
     hotmem) [[ -z $input && -z $bundle ]] || die "hotmem uses its built-in workload" ;;
     mlc|multiload|custom)
         if [[ -n $bundle ]]; then
-            [[ -f $bundle/run.sh && -r $bundle/run.sh ]] ||
-                die "$workload bundle requires a readable run.sh"
+            [[ -f $bundle/run.sh && -r $bundle/run.sh && ! -L $bundle/run.sh ]] ||
+                die "$workload bundle requires a readable, non-symlink run.sh"
         else
             [[ -n $input && -f $input && -r $input ]] ||
                 die "$workload requires --workload-file or --workload-dir"
@@ -93,9 +93,14 @@ for tool in git cc c++ make python3 flex bison bc pkg-config perl ninja curl \
     command -v "$tool" >/dev/null || missing+=("$tool")
 done
 if command -v pkg-config >/dev/null; then
-    for pkg in libelf openssl glib-2.0 pixman-1; do
+    for pkg in libelf openssl 'glib-2.0 >= 2.66' pixman-1 zlib; do
         pkg-config --exists "$pkg" || missing+=("$pkg development files")
     done
+fi
+if command -v cc >/dev/null &&
+    ! printf '#include <attr/xattr.h>\nint main(void) { return 0; }\n' |
+        cc -x c - -o /dev/null -lattr >/dev/null 2>&1; then
+    missing+=("libattr development files for QEMU virtio-9p")
 fi
 if (( ${#missing[@]} )); then
     printf 'Missing prerequisites:\n' >&2
@@ -103,6 +108,8 @@ if (( ${#missing[@]} )); then
     exit 1
 fi
 python3 -m venv --help >/dev/null || die "Python venv support is required by QEMU"
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' ||
+    die "Python 3.9 or newer is required by QEMU"
 prefix=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$prefix")
 [[ $prefix != / && $prefix != "$root" && $root != "$prefix/"* ]] ||
     die "use a dedicated install prefix"
@@ -136,6 +143,12 @@ check_module() {
         die "$name has local changes; commit or move them before building"
 }
 for module in "${modules[@]}"; do check_module "$module"; done
+free=$(df -Pk "$root" | awk 'END {print $4}')
+[[ $free =~ ^[0-9]+$ && $free -ge 1048576 ]] ||
+    die "less than 1 GiB free at the checkout; a fresh build needs more"
+if [[ ! -s $prefix/boot/bzImage || ! -x $prefix/bin/qemu-system-x86_64 ]]; then
+    (( free >= 12582912 )) || die "a fresh build needs at least 12 GiB free"
+fi
 if (( check )); then
     printf 'Prerequisites and checkout checks passed. Missing submodules initialize on build.\n'
     exit 0
@@ -144,12 +157,8 @@ fi
 mkdir -p -- "$build" "$prefix" "$root/logs"
 exec 9>"$build/run.lock"
 flock -n 9 || die "another build or run owns $build"
-free=$(df -Pk "$build" | awk 'END {print $4}')
-[[ $free =~ ^[0-9]+$ && $free -ge 1048576 ]] ||
-    die "less than 1 GiB free in build directory; a fresh build needs more"
-if [[ ! -s $prefix/boot/bzImage || ! -x $prefix/bin/qemu-system-x86_64 ]]; then
-    (( free >= 12582912 )) || die "a fresh build needs at least 12 GiB free"
-fi
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+logs=$(mktemp -d "$root/logs/$stamp.XXXXXXXX")
 for module in "${modules[@]}"; do
     check_module "$module"
     if [[ ! -e $root/$module/.git ]]; then
@@ -163,8 +172,11 @@ for module in "${modules[@]}"; do
 done
 
 jobs=${jobs:-$(getconf _NPROCESSORS_ONLN)}
-bash "$root/scripts/build.sh" "$root" "$build" "$prefix" "$jobs" "$rebuild"
-bash "$root/scripts/build-rootfs.sh" "$root" "$build"
+printf 'Build log: %s/build.log\n' "$logs"
+bash "$root/scripts/build.sh" "$root" "$build" "$prefix" "$jobs" "$rebuild" \
+    2>&1 | tee "$logs/build.log"
+bash "$root/scripts/build-rootfs.sh" "$root" "$build" \
+    2>&1 | tee -a "$logs/build.log"
 
 share=$prefix/share/cxl-chmu
 damo_pin=$(git -C "$root/damo" rev-parse HEAD)
@@ -182,13 +194,12 @@ if [[ ! -f $damo_stage/.cxl-chmu-complete ]]; then
     trap - EXIT
 fi
 if [[ $workload == hotmem ]]; then
-    bash "$root/workloads/build.sh" "$root" "$build" "$prefix" hotmem "$rebuild"
+    bash "$root/workloads/build.sh" "$root" "$build" "$prefix" hotmem "$rebuild" \
+        2>&1 | tee -a "$logs/build.log"
 fi
 (( launch )) || { printf 'Build and install complete: %s\n' "$prefix"; exit 0; }
 
 python3 "$root/scripts/qemu.py" "$root/configs/qemu.json" --check-port
-stamp=$(date -u +%Y%m%dT%H%M%SZ)
-logs=$(mktemp -d "$root/logs/$stamp.XXXXXXXX")
 stage=$(mktemp -d "$build/guest.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 cp -a -- "$build/rootfs-base/." "$stage/"

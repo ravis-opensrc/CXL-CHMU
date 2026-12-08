@@ -16,20 +16,24 @@ def verify(log, workload, threshold):
     fields = dict(token.split("=", 1) for token in results[0].split()[1:])
     if fields["workload"] != workload:
         raise ValueError("guest reported a different workload")
+    counters = {key: int(fields[key]) for key in
+                ("parsed", "untranslated", "applied", "sz_applied")}
+    if any(value < 0 for value in counters.values()):
+        raise ValueError("guest reported a negative counter")
     if workload != "hotmem" or threshold not in (3, 1000):
         if fields["status"] != "observe" or fields["mode"] != "custom":
             raise ValueError("expected an observation-only verdict")
         return results[0]
 
-    applied = int(fields["sz_applied"])
-    parsed = int(fields["parsed"])
+    applied = counters["sz_applied"]
+    parsed = counters["parsed"]
     placement = (int(fields["hot_n0"]), int(fields["hot_n1"]))
     expected = "positive" if threshold == 3 else "negative"
     if fields["status"] != "pass" or fields["mode"] != expected or parsed <= 0:
         raise ValueError("wrong guest verdict or no CHMU records")
-    if threshold == 3 and (applied <= 0 or placement != (512, 0)):
+    if threshold == 3 and (applied <= 0 or counters["applied"] <= 0 or placement != (512, 0)):
         raise ValueError("hotmem did not promote all 512 hot pages")
-    if threshold == 1000 and (applied != 0 or placement != (0, 512)):
+    if threshold == 1000 and (applied != 0 or counters["applied"] != 0 or placement != (0, 512)):
         raise ValueError("negative control migrated data")
     return results[0]
 

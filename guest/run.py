@@ -118,8 +118,18 @@ def stop_workload(proc):
     try:
         proc.wait(timeout=10)
     except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
         proc.wait(timeout=10)
+    # A wrapper can exit before its children. Finish the process group
+    # even when waiting for the direct child returned immediately.
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    return proc.returncode
 
 
 def main():
@@ -197,7 +207,7 @@ def main():
             require(read(KD / 'state') == 'off', 'damon_stop_failed')
             rc = proc.poll()
             require(rc is None or (name != 'hotmem' and rc == 0), f'workload_failed_rc_{rc}')
-            stop_workload(proc)
+            result['workload_exit'] = stop_workload(proc)
             proc = None
     finally:
         if damo_attempted:

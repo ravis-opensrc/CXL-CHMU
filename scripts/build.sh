@@ -76,7 +76,7 @@ inputs linux "$linux_pin" >"$STATE/linux.inputs.tmp"
     sha256sum "$fragment"
 } >>"$STATE/linux.inputs.tmp"
 inputs qemu "$qemu_pin" >"$STATE/qemu.inputs.tmp"
-printf 'options=x86_64-softmmu plugins no-docs no-werror no-slirp\n' >>"$STATE/qemu.inputs.tmp"
+printf 'options=x86_64-softmmu plugins virtfs no-docs no-werror no-slirp\n' >>"$STATE/qemu.inputs.tmp"
 
 cached() {
     [[ $REBUILD == 0 && -f $STATE/$1.inputs && -f $STATE/$1.outputs ]] &&
@@ -133,7 +133,7 @@ else
     reset_build qemu
     (cd "$BUILD/qemu" && "$ROOT/qemu/configure" --prefix="$PREFIX" \
         --cc="$CC" --cxx="$CXX" \
-        --target-list=x86_64-softmmu --enable-plugins --disable-docs \
+        --target-list=x86_64-softmmu --enable-plugins --enable-virtfs --disable-docs \
         --disable-werror --disable-slirp)
     make -C "$BUILD/qemu" -j"$JOBS"
     [[ -s $BUILD/qemu/contrib/plugins/libcache.so ]] || die 'QEMU build produced no cache plugin'
@@ -142,6 +142,8 @@ else
     [[ -x $PREFIX/bin/qemu-system-x86_64 ]] || die 'QEMU installation produced no executable'
     "$PREFIX/bin/qemu-system-x86_64" --version
     cmp "$BUILD/qemu/contrib/plugins/libcache.so" "$PREFIX/lib/qemu/libcache.so"
-    record qemu "$PREFIX/bin/qemu-system-x86_64" "$PREFIX/lib/qemu/libcache.so"
+    record qemu "$PREFIX/bin/qemu-system-x86_64" "$PREFIX/lib/qemu/libcache.so" \
+        "$PREFIX/share/qemu/bios-256k.bin" "$PREFIX/share/qemu/vgabios-stdvga.bin" \
+        "$PREFIX/share/qemu/linuxboot_dma.bin"
     printf 'qemu: built and installed\n'
 fi
