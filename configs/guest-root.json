@@ -1,0 +1,8 @@
+{
+  "source": "docker://docker.io/library/python@sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
+  "description": "Docker Official Image Python 3.13.18 slim-bookworm, linux/amd64",
+  "os": "linux",
+  "architecture": "amd64",
+  "python": "/usr/local/bin/python3",
+  "shell": "/bin/sh"
+}
