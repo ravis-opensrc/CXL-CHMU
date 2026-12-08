@@ -132,6 +132,17 @@ def stop_workload(proc):
     return proc.returncode
 
 
+def stop_damon():
+    # damo stop ultimately writes "off" to the state file. This guest
+    # owns just kdamond 0 and can avoid loading the CLI a second time.
+    state = KD / 'state'
+    if state.exists() and read(state) == 'on':
+        subprocess.run(['/bin/sh', '-c', 'printf off >"$1"', 'stop-damon', str(state)],
+                       check=True, timeout=300)
+    if state.exists():
+        require(read(state) == 'off', 'damon_stop_failed')
+
+
 def main():
     args = dict(item.split('=', 1) for item in read('/proc/cmdline').split() if '=' in item)
     duration = int(args.get('e2e_dur', '60'))
@@ -202,9 +213,8 @@ def main():
                             result['hot_n0'] == 0 and result['hot_n1'] == 512,
                             'hotmem_negative_control_failed')
             # Stop monitoring before freeing workload memory or reporting success.
-            subprocess.run(DAMO + ['stop'], check=True, timeout=300)
+            stop_damon()
             damo_attempted = False
-            require(read(KD / 'state') == 'off', 'damon_stop_failed')
             rc = proc.poll()
             require(rc is None or (name != 'hotmem' and rc == 0), f'workload_failed_rc_{rc}')
             result['workload_exit'] = stop_workload(proc)
@@ -212,7 +222,7 @@ def main():
     finally:
         if damo_attempted:
             try:
-                subprocess.run(DAMO + ['stop'], check=True, timeout=30)
+                stop_damon()
             except Exception as error:
                 print('CHMU_FAILURE cleanup_damo=' + repr(error), flush=True)
         if proc is not None:
