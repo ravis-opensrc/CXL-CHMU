@@ -29,8 +29,6 @@ access for source trees, QEMU build dependencies and the guest base.
 
 ## Run
 
-After the superproject is published:
-
 ```sh
 git clone https://github.com/ravis-opensrc/CXL-CHMU.git
 cd CXL-CHMU
