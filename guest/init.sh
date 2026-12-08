@@ -16,6 +16,10 @@ if [ "$rc" -ne 0 ]; then
     echo "CHMU_FAILURE guest_exit=$rc"
 fi
 sync
-poweroff -f
+if command -v poweroff >/dev/null 2>&1; then
+    poweroff -f
+fi
+# Minimal Python roots have no shutdown utility or init service manager.
+python3 -c 'import ctypes, os; os.sync(); libc = ctypes.CDLL(None, use_errno=True); rc = libc.reboot(0x4321fedc); raise OSError(ctypes.get_errno(), "reboot(RB_POWER_OFF) failed") if rc else SystemExit(0)'
 # Do not let PID 1 return if poweroff failed.
 while :; do sleep 60; done
