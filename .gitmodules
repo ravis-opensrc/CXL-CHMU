@@ -1,0 +1,15 @@
+[submodule "linux"]
+	path = linux
+	url = https://github.com/ravis-opensrc/linux.git
+	branch = perf-aux-chmu-v1
+	shallow = true
+[submodule "qemu"]
+	path = qemu
+	url = https://github.com/ravis-opensrc/qemu.git
+	branch = perf-aux-chmu-v1
+	shallow = true
+[submodule "damo"]
+	path = damo
+	url = https://github.com/ravis-opensrc/damo.git
+	branch = perf-aux-chmu-v1
+	shallow = true
