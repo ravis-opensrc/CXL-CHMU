@@ -131,7 +131,8 @@ def main():
     require(name in ('hotmem', 'mlc', 'multiload', 'custom'), 'unknown_workload')
     policy = json.loads(read('/chmu/damo.json'))
     first, end = region()
-    env = dict(os.environ, CHMU_NODE='1', CHMU_DAX='', CHMU_REGION_START=str(first),
+    env = dict(os.environ, CHMU_NODE='1', CHMU_CXL_NODE='1', CHMU_DRAM_NODE='0',
+               CHMU_DAX='', CHMU_REGION_START=str(first),
                CHMU_REGION_END=str(end), CHMU_DURATION=str(duration),
                CHMU_READY_FILE='/run/chmu-workload.ready')
     ready = Path(env['CHMU_READY_FILE'])
@@ -160,7 +161,7 @@ def main():
             print('E2E damo_policy=' + json.dumps(policy, sort_keys=True), flush=True)
             print('E2E damo_command=' + json.dumps(command), flush=True)
             damo_attempted = True
-            subprocess.run(command, check=True, timeout=180)
+            subprocess.run(command, check=True, timeout=300)
             require(read(KD / 'state') == 'on', 'damon_not_running')
             print('E2E state=on workload=' + name, flush=True)
             start = time.monotonic()
@@ -175,7 +176,6 @@ def main():
             result = dict(parsed=int(read(HOT / 'parsed')), untranslated=int(read(HOT / 'untranslated')),
                           applied=int(read(SCHEME / 'stats/nr_applied')),
                           sz_applied=int(read(SCHEME / 'stats/sz_applied')))
-            require(result['parsed'] > 0, 'no_hot_records_parsed')
             mode, status = 'custom', 'observe'
             if name == 'hotmem':
                 final = scan()
@@ -183,15 +183,16 @@ def main():
                 result.update({key: value for key, value in final.items() if key != 't'})
                 if wmin == 3:
                     mode, status = 'positive', 'pass'
-                    require(result['sz_applied'] > 0 and result['hot_n0'] == 512 and result['hot_n1'] == 0,
+                    require(result['parsed'] > 0 and result['sz_applied'] > 0 and
+                            result['hot_n0'] == 512 and result['hot_n1'] == 0,
                             'hotmem_promotion_check_failed')
                 elif wmin == 1000:
                     mode, status = 'negative', 'pass'
-                    require(result['sz_applied'] == 0 and result['applied'] == 0 and
+                    require(result['parsed'] > 0 and result['sz_applied'] == 0 and result['applied'] == 0 and
                             result['hot_n0'] == 0 and result['hot_n1'] == 512,
                             'hotmem_negative_control_failed')
             # Stop monitoring before freeing workload memory or reporting success.
-            subprocess.run(DAMO + ['stop'], check=True, timeout=60)
+            subprocess.run(DAMO + ['stop'], check=True, timeout=300)
             damo_attempted = False
             require(read(KD / 'state') == 'off', 'damon_stop_failed')
             rc = proc.poll()

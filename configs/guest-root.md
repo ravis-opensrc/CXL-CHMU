@@ -17,7 +17,8 @@ in disposable staging. Metadata must say Linux amd64, and Python, shell and
 essential utilities must be executable x86-64 ELF files. `/proc`, `/sys`,
 `/dev` and `/run` exist for the boot overlay's mounts. No image entrypoint,
 package manager, or networking startup scripts are run. The caller supplies
-the guest init and any guest network configuration.
+the guest init and any guest network configuration. The builder clears
+setuid and setgid bits on regular files for the rootless 9p export.
 
 The output is an atomically published symlink into `BUILD/.rootfs-cache`.
 Cache generations depend on both the JSON recipe and complete build script;

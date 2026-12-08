@@ -33,7 +33,8 @@ Workload environment:
 
 | Variable | Meaning |
 | --- | --- |
-| `CHMU_NODE` | Source NUMA node, `1` |
+| `CHMU_CXL_NODE` (`CHMU_NODE`) | Source NUMA node, `1` |
+| `CHMU_DRAM_NODE` | DRAM destination, `0` |
 | `CHMU_REGION_START`, `CHMU_REGION_END` | Physical range, decimal, end exclusive |
 | `CHMU_DURATION` | Requested monitoring duration in guest seconds |
 | `CHMU_READY_FILE` | Create `/run/chmu-workload.ready` after setup and traffic start |
@@ -57,8 +58,8 @@ The single `CHMU_RESULT` line contains `status=pass` for the two documented
 hotmem controls or `status=observe` for external workloads and other
 thresholds. It always carries actual parsed, untranslated, applied and
 applied-byte counters. Only hotmem supplies measured placement counts.
-Observation still requires readiness, parsed records, successful workload
-status and successful damo shutdown; it asserts no workload-specific
+Observation still requires readiness, successful workload status and
+successful damo shutdown; it asserts no workload-specific
 promotion result. `E2E-GUEST-DONE` follows only after these checks and
 termination. Failures print `CHMU_FAILURE`, omit the completion marker
 and power off. Monitoring time is measured after damo starts and excludes

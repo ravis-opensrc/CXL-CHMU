@@ -1,0 +1,24 @@
+{
+  "machine": "q35",
+  "accelerator": "tcg",
+  "cpu": "max",
+  "cpus": 2,
+  "ram": "2G",
+  "max_ram": "4G",
+  "memory_slots": 4,
+  "cxl_memory": "1G",
+  "cxl_window": "4G",
+  "chmu_port": 4443,
+  "cache": {
+    "hotness": 1,
+    "dcachesize": 8192,
+    "dassoc": 4,
+    "dblksize": 64,
+    "icachesize": 8192,
+    "iassoc": 4,
+    "iblksize": 64,
+    "l2cachesize": 32768,
+    "l2assoc": 16,
+    "l2blksize": 64
+  }
+}

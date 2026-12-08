@@ -6,7 +6,7 @@ if [[ $# != 2 ]]; then
     echo "Usage: bash scripts/build-rootfs.sh ROOT BUILD" >&2
     exit 2
 fi
-for tool in python3 skopeo umoci flock sha256sum mktemp mv; do
+for tool in python3 skopeo umoci flock sha256sum mktemp mv find chmod; do
     command -v "$tool" >/dev/null || {
         echo "build-rootfs: missing dependency: $tool" >&2
         exit 1
@@ -110,6 +110,9 @@ PY
         "$source_image" "oci:$stage/image:guest"
     umoci unpack --rootless --image "$stage/image:guest" "$stage/bundle"
     mkdir -p "$stage/bundle/rootfs/"{proc,sys,dev,run}
+    # Rootless 9p exports preserve the host uid. Clear setuid/setgid modes
+    # so mount, started by guest PID 1, keeps its guest root identity.
+    find "$stage/bundle/rootfs" -type f -perm /6000 -exec chmod a-s {} +
     verify_rootfs "$stage/bundle/rootfs"
     mv -- "$stage/bundle/rootfs" "$stage/rootfs"
     rm -rf -- "$stage/bundle" "$stage/image"
