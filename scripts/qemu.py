@@ -82,6 +82,7 @@ def main():
         cfg = profile(args.profile)
         if args.check_port:
             with socket.socket() as probe:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 probe.bind(("127.0.0.1", cfg["chmu_port"]))
             return 0
         if args.prefix is None or args.rootfs is None or args.serial_log is None:

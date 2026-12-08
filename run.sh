@@ -97,10 +97,13 @@ if command -v pkg-config >/dev/null; then
         pkg-config --exists "$pkg" || missing+=("$pkg development files")
     done
 fi
-if command -v cc >/dev/null &&
-    ! printf '#include <attr/xattr.h>\nint main(void) { return 0; }\n' |
+if command -v cc >/dev/null; then
+    if ! printf '#include <sys/xattr.h>\nint main(void) {return setxattr("", "", 0, 0, 0);}\n' |
+        cc -x c - -o /dev/null >/dev/null 2>&1 &&
+       ! printf '#include <attr/xattr.h>\nint main(void) {return setxattr("", "", 0, 0, 0);}\n' |
         cc -x c - -o /dev/null -lattr >/dev/null 2>&1; then
-    missing+=("libattr development files for QEMU virtio-9p")
+        missing+=("xattr development files for QEMU virtio-9p")
+    fi
 fi
 if (( ${#missing[@]} )); then
     printf 'Missing prerequisites:\n' >&2
@@ -214,6 +217,9 @@ else
     if [[ -n $bundle ]]; then
         mkdir -- "$stage/chmu/workload/bundle"
         cp -a -- "$bundle/." "$stage/chmu/workload/bundle/"
+        [[ -f $stage/chmu/workload/bundle/run.sh &&
+            ! -L $stage/chmu/workload/bundle/run.sh ]] ||
+            die "staged bundle run.sh is not a regular file"
         chmod +x -- "$stage/chmu/workload/bundle/run.sh"
         ln -s bundle/run.sh "$stage/chmu/workload/input"
     else
