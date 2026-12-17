@@ -13,7 +13,9 @@ import time
 
 BASE = Path('/sys/bus/cxl/devices')
 KD = Path('/sys/kernel/mm/damon/admin/kdamonds/0')
+PRODUCER = Path('/sys/kernel/mm/damon/admin/reports/producers/0')
 SCHEME = KD / 'contexts/0/schemes/0'
+POLICY_JSON = Path('/run/chmu-policy.json')
 HOT = Path('/sys/kernel/debug/damon_hot_record')
 LOG = Path('/run/workload.log')
 DAMO = ['/usr/local/bin/python3' if Path('/usr/local/bin/python3').exists()
@@ -93,20 +95,82 @@ def damo_args(policy, first, end, wmin):
     # CHMU range_base is a device DPA, not the host physical address.
     config2 = ((end - first) >> 28) << 32
     pmu_type = int(read('/sys/bus/event_source/devices/cxl_hmu_mem0.0.0/type'))
-    prep = (f'perf_event:type={pmu_type},config={config},config1={config1},'
-            f'config2={config2},sample_period=1,sample_phys_addr=Y,single_instance=Y')
-    args = DAMO + ['start', '--ops', 'paddr', '--regions', f'{first}-{end}']
-    for key in ('sample', 'aggr', 'updr', 'monitoring_nr_regions_range', 'probe_weight'):
-        value = policy[key]
-        args += ['--' + key] + [str(v) for v in (value if isinstance(value, list) else [value])]
-    args += ['--probe_prep', prep, '--damos_action', policy['damos_action'],
-             str(policy['destination_node'])]
-    for key in ('damos_access_rate', 'damos_age'):
-        args += ['--' + key] + list(policy[key])
-    args += ['--damos_filter', 'allow', 'probe_hits_wsum', str(wmin), 'max']
-    for key in ('damos_quota_space', 'damos_quota_interval'):
-        args += ['--' + key, str(policy[key])]
-    return args
+    damo_src = '/chmu/damo/src'
+    if damo_src not in sys.path:
+        sys.path.insert(0, damo_src)
+    import _damon
+    import _damon_report
+
+    producer = _damon_report.Producer(
+        state=_damon_report.producer_state_on,
+        report_type=_damon_report.report_type_hw_sample,
+        perf_event=_damon_report.DamonPerfEventAttr(
+            type=pmu_type,
+            config=config,
+            config1=config1,
+            config2=config2,
+            sample_period=0,
+            sample_phys_addr=1,
+            single_instance=1,
+        ),
+    )
+    kdamond = _damon.Kdamond(
+        state='off',
+        pid=None,
+        contexts=[_damon.DamonCtx(
+            ops='paddr',
+            targets=[_damon.DamonTarget(
+                pid=None,
+                regions=[_damon.DamonRegion(first, end)],
+            )],
+            intervals=_damon.DamonIntervals(
+                sample=policy['sample'],
+                aggr=policy['aggr'],
+                ops_update=policy['updr'],
+            ),
+            nr_regions=_damon.DamonNrRegionsRange(
+                *policy['monitoring_nr_regions_range']
+            ),
+            probes=[_damon.DamonProbe(
+                preps=[],
+                filters=[_damon.DamonFilter(
+                    filter_type='report_made',
+                    matching=True,
+                    allow=True,
+                    filter_report_type='hw_sample',
+                    filter_producer_id=0,
+                )],
+                weight=policy['probe_weight'],
+            )],
+            schemes=[_damon.Damos(
+                action=policy['damos_action'],
+                target_nid=policy['destination_node'],
+                access_pattern=_damon.DamosAccessPattern(
+                    sz_bytes=['min', 'max'],
+                    nr_accesses=policy['damos_access_rate'],
+                    nr_accesses_unit=_damon.unit_percent,
+                    age=policy['damos_age'],
+                    age_unit=_damon.unit_aggr_intervals,
+                ),
+                quotas=_damon.DamosQuotas(
+                    sz_bytes=policy['damos_quota_space'],
+                    reset_interval_ms=policy['damos_quota_interval'],
+                ),
+                filters=[_damon.DamosFilter(
+                    filter_type='probe_hits_wsum',
+                    matching=True,
+                    allow=True,
+                    probe_hits_wsum_range=[str(wmin), 'max'],
+                )],
+            )],
+        )],
+    )
+    spec = {
+        'kdamonds': [kdamond.to_kvpairs()],
+        'report_producers': [producer.to_kvpairs()],
+    }
+    POLICY_JSON.write_text(json.dumps(spec, indent=2) + '\n')
+    return DAMO + ['start', str(POLICY_JSON)]
 
 
 def stop_workload(proc):
@@ -141,6 +205,12 @@ def stop_damon():
                        check=True, timeout=300)
     if state.exists():
         require(read(state) == 'off', 'damon_stop_failed')
+    pstate = PRODUCER / 'producer_state'
+    if pstate.exists() and read(pstate) == 'on':
+        subprocess.run(['/bin/sh', '-c', 'printf off >"$1"', 'stop-producer', str(pstate)],
+                       check=True, timeout=60)
+    if pstate.exists():
+        require(read(pstate) == 'off', 'producer_stop_failed')
 
 
 def main():
