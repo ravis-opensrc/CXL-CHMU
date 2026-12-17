@@ -1,7 +1,7 @@
 [submodule "linux"]
 	path = linux
 	url = https://github.com/ravis-opensrc/linux.git
-	branch = presend/damon-v5-cxl-chmu
+	branch = damon-v5-cxl-chmu
 	shallow = true
 [submodule "qemu"]
 	path = qemu
@@ -11,5 +11,5 @@
 [submodule "damo"]
 	path = damo
 	url = https://github.com/ravis-opensrc/damo.git
-	branch = presend/damon-hw-sampling-v5
+	branch = damon-hw-sampling-v5
 	shallow = true
